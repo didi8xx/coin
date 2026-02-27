@@ -1,64 +1,57 @@
 import Foundation
 
+// MARK: - 第一部分：时间序列数据模型
+/// 用于 Swift Charts 渲染的原子数据点
+struct PricePoint: Identifiable, Codable {
+    let id: UUID
+    let price: Double
+    let timestamp: Date
+    
+    // 自定义构造函数，因为 API 不会返回 UUID，我们需要在创建时生成
+    init(price: Double, timestamp: Date) {
+        self.id = UUID()
+        self.price = price
+        self.timestamp = timestamp
+    }
+}
+
+// MARK: - 第二部分：币种主模型
 /// 适配 Gate.io 接口的币种数据模型
-/// 遵循 Codable 协议以便进行 JSON 编解码，遵循 Identifiable 协议以便在 SwiftUI 列表中唯一标识
 struct Coin: Codable, Identifiable {
-    /// 计算属性：使用 currency_pair 作为唯一标识符 id
-    /// 这是 Identifiable 协议的要求，确保 List 或 ForEach 能正确识别每一行
-    var id: String { currency_pair }
-//     从 gate.io 收到的 JSON 数据示例
-//   {
-//     "currency_pair": "CORL_USDT",
-//     "last": "0.00115",
-//     "lowest_ask": "0.001154",
-//     "highest_bid": "0.00115",
-//     "change_percentage": "2.58",
-//     "base_volume": "9641823.7",
-//     "quote_volume": "10750.9080206",
-//     "high_24h": "0.001154",
-//     "low_24h": "0.001079"
-//   },
-//   {
-//     "currency_pair": "SOIL_USDT",
-//     "last": "0.10204",
-//     "lowest_ask": "0.10226",
-//     "highest_bid": "0.10204",
-//     "change_percentage": "4.26",
-//     "base_volume": "101576",
-//     "quote_volume": "10147.93101",
-//     "high_24h": "0.1084",
-//     "low_24h": "0.09379"
-//   },
-
-    /// 交易对名称，例如 "BTC_USDT"
-    /// 对应 JSON 中的 "currency_pair" 字段
-    let currency_pair: String
     
-    /// 最新成交价（字符串格式）
-    /// 对应 JSON 中的 "last" 字段，因为 API 可能返回高精度字符串，所以先接收为 String
-    let last: String
+    // 1. Identifiable 协议实现：让 UI 框架通过交易对识别每一行
+    var id: String { currencyPair }
     
-    /// 24小时涨跌幅百分比（字符串格式）
-    /// 对应 JSON 中的 "change_percentage" 字段
-    let change_percentage: String
-
-    // MARK: - 计算属性 (用于 View 层展示)
-    
-    /// 提取币种名称
-    /// 逻辑：将交易对字符串中的 "_USDT" 后缀移除，只保留币种本身名称（如 "BTC"）
-    var name: String {
-        currency_pair.replacingOccurrences(of: "_USDT", with: "")
+    // 2. CodingKeys：将 API 的蛇形命名 (snake_case) 映射为 Swift 的小驼峰 (camelCase)
+    enum CodingKeys: String, CodingKey {
+        case currencyPair = "currency_pair"
+        case last
+        case changePercentage = "change_percentage"
     }
 
-    /// 将价格字符串转换为 Double 类型
-    /// 如果转换失败（例如字符串为空或格式错误），则默认为 0.0
+    // 原始 API 数据字段
+    let currencyPair: String      // 对应 "currency_pair"
+    let last: String              // 最新成交价（字符串）
+    let changePercentage: String  // 24h 涨跌幅（字符串）
+
+    // 3. 核心扩展：图表历史记录（Optional）
+    // 初始解析列表时为 nil，仅在进入详情页通过 fetchHistory 填充 [cite: 2026-02-24]
+    var history: [PricePoint]?
+
+    // MARK: - 计算属性 (View 层直接使用)
+    
+    /// 去掉后缀的币种名称（如 "BTC"）
+    var name: String {
+        currencyPair.replacingOccurrences(of: "_USDT", with: "")
+    }
+
+    /// 价格数值转换
     var currentPrice: Double {
         Double(last) ?? 0.0
     }
 
-    /// 将涨跌幅字符串转换为 Double 类型
-    /// 用于数值比较和颜色判断（如涨为绿，跌为红）
+    /// 涨跌幅数值转换
     var priceChange: Double {
-        Double(change_percentage) ?? 0.0
+        Double(changePercentage) ?? 0.0
     }
 }

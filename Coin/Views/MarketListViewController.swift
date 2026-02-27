@@ -28,6 +28,9 @@ class MarketListViewController: UIViewController {
         return label
     }()
     
+    /// 存储展开状态的集合 (使用币种 ID 作为 Key)
+    private var expandedCoinIds: Set<String> = []
+    
     // MARK: - 生命周期
     
     override func viewDidLoad() {
@@ -175,13 +178,38 @@ extension MarketListViewController: UITableViewDataSource, UITableViewDelegate {
         
         // 获取对应行的数据模型并配置 Cell
         let coin = viewModel.coins[indexPath.row]
-        cell.configure(with: coin)
+        let isExpanded = expandedCoinIds.contains(coin.id)
+        cell.configure(with: coin, isExpanded: isExpanded)
         return cell
     }
     
-    /// 设置行高
+    /// 响应点击行事件：切换展开/折叠状态
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        let coin = viewModel.coins[indexPath.row]
+        
+        // 1. 切换 ID 在集合中的存在状态
+        let isExpanding = !expandedCoinIds.contains(coin.id)
+        if isExpanding {
+            expandedCoinIds.insert(coin.id)
+            // 2. 如果是展开，则触发加载该币种的历史数据
+            Task {
+                await viewModel.loadHistory(for: coin.id)
+            }
+        } else {
+            expandedCoinIds.remove(coin.id)
+        }
+        
+        // 3. 使用系统动画平滑刷新行高和内容
+        tableView.performBatchUpdates {
+            tableView.reloadRows(at: [indexPath], with: .fade)
+        }
+    }
+    
+    /// 动态计算行高
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        return 90
+        let coin = viewModel.coins[indexPath.row]
+        // 展开状态 260，收起状态 90
+        return expandedCoinIds.contains(coin.id) ? 260 : 90
     }
 }
 
